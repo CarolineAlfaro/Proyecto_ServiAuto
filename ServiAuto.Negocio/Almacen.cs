@@ -28,7 +28,7 @@ namespace ServiAuto.Negocio
             Ordenes = new OrdenServicioRepositorio(conexion);
         }
 
-        // --- READ (Consultas SELECT con alias para C#) ---
+        // read
         public List<Cliente> ObtenerClientes()
             => Clientes.Listar("SELECT IdCliente AS Id, Cedula AS Identificacion, Nombre, Telefono, Correo, TipoCliente, Direccion, ContactoEmpresa FROM Clientes");
 
@@ -53,7 +53,7 @@ namespace ServiAuto.Negocio
             return repoUsuarios.Listar("SELECT IdUsuario AS Id, Usuario AS NombreUsuario, Clave, Rol FROM Usuarios");
         }
 
-        // --- CREATE / UPDATE / DELETE CLIENTES ---
+        // create, update y delete
         public int InsertarCliente(Cliente c, string tipoCliente, string direccion = null, string contacto = null)
         {
             return Clientes.Ejecutar("sp_InsertarCliente", new
@@ -86,7 +86,6 @@ namespace ServiAuto.Negocio
             return Clientes.Ejecutar("sp_EliminarCliente", new { IdCliente = idCliente }, CommandType.StoredProcedure);
         }
 
-        // --- CREATE / UPDATE VEHICULOS ---
         public int InsertarVehiculo(Vehiculo v)
         {
             return Vehiculos.Ejecutar("sp_InsertarVehiculo", new
@@ -113,7 +112,6 @@ namespace ServiAuto.Negocio
             }, CommandType.StoredProcedure);
         }
 
-        // --- CREATE / UPDATE / DELETE REPUESTOS ---
         public int InsertarRepuesto(Repuesto r)
         {
             return Repuestos.Ejecutar("sp_InsertarRepuesto", new

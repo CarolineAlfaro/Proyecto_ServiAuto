@@ -43,7 +43,7 @@ namespace ServiAuto.Entidades
 
         public string ObtenerDescripcion()
             => $"[{Id}] {Codigo} - {Nombre} | Exist: {Existencia} (mín {ExistenciaMinima}) | Precio ₡{PrecioVenta:N2}"
-               + (BajoMinimo ? "  ⚠ REORDEN" : "");
+               + (BajoMinimo ? " REORDEN" : "");
 
         public override string ToString() => ObtenerDescripcion();
     }
