@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="../ServiAuto.AccesoDatos/ServiAuto.AccesoDatos.csproj" />
+  <Project Path="../ServiAuto.Entidades/ServiAuto.Entidades.csproj" />
+  <Project Path="../ServiAuto.Negocio/ServiAuto.Negocio.csproj" />
+  <Project Path="../ServiAuto.Presentacion/ServiAuto.Presentacion.csproj" />
+</Solution>

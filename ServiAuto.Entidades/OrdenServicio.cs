@@ -1,17 +1,17 @@
 using System.Collections;
 using System.Text;
 using ServiAuto.Interfaces;
-using ServiAuto.Utilidades;
 
 namespace ServiAuto.Entidades
 {
-    /// <summary>Línea de repuesto dentro de una orden.</summary>
     public class DetalleRepuesto
     {
         public Repuesto Repuesto { get; set; }
         public int Cantidad { get; set; }
-        public decimal PrecioUnitario { get; set; }   // se guarda el precio del momento
+        public decimal PrecioUnitario { get; set; }
         public decimal Subtotal => Cantidad * PrecioUnitario;
+
+        public DetalleRepuesto() { }
 
         public DetalleRepuesto(Repuesto repuesto, int cantidad)
         {
@@ -21,25 +21,24 @@ namespace ServiAuto.Entidades
         }
     }
 
-    /// <summary>Orden de servicio: une vehículo, cliente, servicio, mecánicos y repuestos.</summary>
     public class OrdenServicio : IEntidad
     {
-        public const decimal TasaImpuesto = 0.13m;   // impuesto de ventas 13 %
-
-        private string _diagnostico = string.Empty;
+        public const decimal TasaImpuesto = 0.13m;
 
         public int Id { get; set; }
+        public int IdVehiculo { get; set; }
+        public int IdMecanico { get; set; }
+        public int IdTipoServicio { get; set; }
         public DateTime Fecha { get; set; } = DateTime.Now;
         public Vehiculo Vehiculo { get; set; }
         public Cliente Cliente { get; set; }
         public TipoServicio TipoServicio { get; set; }
-        public string Diagnostico { get { return _diagnostico; } set { _diagnostico = Validador.Texto(value, "Diagnóstico"); } }
-        public EstadoOrden Estado { get; private set; } = EstadoOrden.Recibida;
+        public string Diagnostico { get; set; } = string.Empty;
+        public string Observaciones { get; set; } = string.Empty;
+        public EstadoOrden Estado { get; set; } = EstadoOrden.Recibida;
 
         public List<Mecanico> Mecanicos { get; } = new List<Mecanico>();
         public List<DetalleRepuesto> Repuestos { get; } = new List<DetalleRepuesto>();
-
-        /// <summary>ArrayList (colección NO genérica): bitácora de eventos de la orden.</summary>
         public ArrayList Historial { get; } = new ArrayList();
 
         public bool EstaAbierta => Estado != EstadoOrden.Terminada && Estado != EstadoOrden.Entregada;
@@ -51,28 +50,24 @@ namespace ServiAuto.Entidades
             Vehiculo = vehiculo ?? throw new ArgumentNullException(nameof(vehiculo));
             Cliente = cliente ?? throw new ArgumentNullException(nameof(cliente));
             TipoServicio = tipo ?? throw new ArgumentNullException(nameof(tipo));
-            Diagnostico = diagnostico;
+            IdVehiculo = vehiculo.Id;
+            IdTipoServicio = tipo.Id;
+            Diagnostico = diagnostico ?? string.Empty;
             Registrar("Orden recibida");
         }
 
-        /// <summary>Agrega un texto con fecha a la bitácora.</summary>
         public void Registrar(string evento) => Historial.Add($"{DateTime.Now:dd/MM/yyyy HH:mm} - {evento}");
 
-        /// <summary>
-        /// Despacha un repuesto a la orden: rebaja inventario (lanza excepción si no alcanza)
-        /// y acumula la cantidad en el detalle.
-        /// </summary>
         public void AgregarRepuesto(Repuesto repuesto, int cantidad)
         {
             if (!EstaAbierta) throw new InvalidOperationException("La orden ya está cerrada; no admite repuestos.");
-            repuesto.Rebajar(cantidad);   // si falla, no se agrega nada
+            repuesto.Rebajar(cantidad);
             var linea = Repuestos.FirstOrDefault(d => d.Repuesto.Id == repuesto.Id);
             if (linea != null) linea.Cantidad += cantidad;
             else Repuestos.Add(new DetalleRepuesto(repuesto, cantidad));
             Registrar($"Repuesto despachado: {repuesto.Nombre} x{cantidad}");
         }
 
-        /// <summary>Cambia el estado respetando reglas básicas.</summary>
         public void CambiarEstado(EstadoOrden nuevo)
         {
             if (Estado == EstadoOrden.Entregada) throw new InvalidOperationException("La orden ya fue entregada.");
@@ -84,7 +79,6 @@ namespace ServiAuto.Entidades
             Registrar($"Estado cambiado a {nuevo}");
         }
 
-        // ---- Cálculos (propiedades de solo lectura, se calculan al pedirlas) ----
         public decimal ManoObra => TipoServicio?.TarifaManoObra ?? 0m;
         public decimal TotalRepuestos => Repuestos.Sum(r => r.Subtotal);
         public decimal Subtotal => ManoObra + TotalRepuestos;
@@ -92,7 +86,6 @@ namespace ServiAuto.Entidades
         public decimal Impuesto => (Subtotal - Descuento) * TasaImpuesto;
         public decimal Total => Subtotal - Descuento + Impuesto;
 
-        /// <summary>Genera el texto de la factura de la orden.</summary>
         public string GenerarFactura()
         {
             var sb = new StringBuilder();
