@@ -6,7 +6,7 @@ namespace ServiAuto.Entidades
 {
     public class DetalleRepuesto
     {
-        public Repuesto Repuesto { get; set; }
+        public Repuesto Repuesto { get; set; } = null!;
         public int Cantidad { get; set; }
         public decimal PrecioUnitario { get; set; }
         public decimal Subtotal => Cantidad * PrecioUnitario;
@@ -30,9 +30,9 @@ namespace ServiAuto.Entidades
         public int IdMecanico { get; set; }
         public int IdTipoServicio { get; set; }
         public DateTime Fecha { get; set; } = DateTime.Now;
-        public Vehiculo Vehiculo { get; set; }
-        public Cliente Cliente { get; set; }
-        public TipoServicio TipoServicio { get; set; }
+        public Vehiculo Vehiculo { get; set; } = null!;
+        public Cliente Cliente { get; set; } = null!;
+        public TipoServicio TipoServicio { get; set; } = null!;
         public string Diagnostico { get; set; } = string.Empty;
         public string Observaciones { get; set; } = string.Empty;
         public EstadoOrden Estado { get; set; } = EstadoOrden.Recibida;
@@ -58,9 +58,42 @@ namespace ServiAuto.Entidades
 
         public void Registrar(string evento) => Historial.Add($"{DateTime.Now:dd/MM/yyyy HH:mm} - {evento}");
 
+        public ArrayList BuscarHistorial(string criterio)
+        {
+            var resultados = new ArrayList();
+            foreach (var item in Historial)
+            {
+                if (item != null && item.ToString()!.Contains(criterio, StringComparison.OrdinalIgnoreCase))
+                    resultados.Add(item);
+            }
+            return resultados;
+        }
+
+        public void ModificarHistorial(int indice, string nuevoEvento)
+        {
+            if (indice < 0 || indice >= Historial.Count)
+                throw new ArgumentOutOfRangeException(nameof(indice), "Índice de historial inválido");
+            Historial[indice] = $"{DateTime.Now:dd/MM/yyyy HH:mm} - {nuevoEvento} (Editado)";
+        }
+
+        public void EliminarHistorial(int indice)
+        {
+            if (indice < 0 || indice >= Historial.Count)
+                throw new ArgumentOutOfRangeException(nameof(indice), "Índice de historial inválido");
+            Historial.RemoveAt(indice);
+        }
+
+        public List<string> ListarHistorial()
+        {
+            var lista = new List<string>();
+            foreach (var item in Historial)
+                if (item != null) lista.Add(item.ToString()!);
+            return lista;
+        }
+
         public void AgregarRepuesto(Repuesto repuesto, int cantidad)
         {
-            if (!EstaAbierta) throw new InvalidOperationException("La orden ya está cerrada; no admite repuestos.");
+            if (!EstaAbierta) throw new InvalidOperationException("La orden ya está cerrada");
             repuesto.Rebajar(cantidad);
             var linea = Repuestos.FirstOrDefault(d => d.Repuesto.Id == repuesto.Id);
             if (linea != null) linea.Cantidad += cantidad;
@@ -70,11 +103,11 @@ namespace ServiAuto.Entidades
 
         public void CambiarEstado(EstadoOrden nuevo)
         {
-            if (Estado == EstadoOrden.Entregada) throw new InvalidOperationException("La orden ya fue entregada.");
+            if (Estado == EstadoOrden.Entregada) throw new InvalidOperationException("La orden ya fue entregada");
             if (nuevo == EstadoOrden.Entregada && Estado != EstadoOrden.Terminada)
-                throw new InvalidOperationException("Solo se puede entregar una orden que esté Terminada.");
+                throw new InvalidOperationException("Solo se puede entregar una orden que esté terminada");
             if (nuevo == EstadoOrden.Terminada && Mecanicos.Count == 0)
-                throw new InvalidOperationException("No se puede terminar una orden sin mecánico asignado.");
+                throw new InvalidOperationException("No se puede terminar una orden sin mecánico asignado");
             Estado = nuevo;
             Registrar($"Estado cambiado a {nuevo}");
         }
@@ -88,6 +121,7 @@ namespace ServiAuto.Entidades
 
         public string GenerarFactura()
         {
+            // sb para ir armando el texto de la factura línea por línea en memoria sin estar creando cadenas nuevas cada vez que se concatena
             var sb = new StringBuilder();
             sb.AppendLine("================ FACTURA SERVIAUTO ================");
             sb.AppendLine($"Orden #{Id}   Fecha: {Fecha:dd/MM/yyyy}   Estado: {Estado}");
