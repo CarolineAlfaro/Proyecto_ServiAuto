@@ -18,6 +18,7 @@ internal sealed class TablaModulo<T> : UserControl where T : class
         Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8), BackColor = Color.WhiteSmoke
     };
     private readonly List<(TextBox Campo, Func<T, string> Valor)> filtros = [];
+    private readonly List<Button> botonesConSeleccion = [];
     private readonly (string Nombre, Func<T, object?> Valor)[] columnas;
     private readonly Func<List<T>> cargar;
     private List<T> registros = [];
@@ -31,10 +32,13 @@ internal sealed class TablaModulo<T> : UserControl where T : class
         Controls.Add(barra);
         foreach (var columna in columnas)
             tabla.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = columna.Nombre });
+        tabla.SelectionChanged += (_, _) => ActualizarBotonesConSeleccion();
         Boton("Actualizar lista", Recargar);
     }
 
-    internal T Seleccion => tabla.CurrentRow?.Tag as T
+    private T? SeleccionActual => tabla.SelectedRows.Count == 0 ? null : tabla.SelectedRows[0].Tag as T;
+
+    internal T Seleccion => SeleccionActual
         ?? throw new InvalidOperationException("Seleccioná un registro de la lista.");
 
     internal void Filtro(string nombre, Func<T, string> valor)
@@ -45,11 +49,22 @@ internal sealed class TablaModulo<T> : UserControl where T : class
         campo.TextChanged += (_, _) => Mostrar();
     }
 
-    internal void Boton(string texto, Action accion)
+    internal void Boton(string texto, Action accion, bool requiereSeleccion = false)
     {
         var boton = new Button { Text = texto, AutoSize = true };
+        if (requiereSeleccion)
+        {
+            botonesConSeleccion.Add(boton);
+            boton.Enabled = SeleccionActual is not null;
+        }
         barra.Controls.Add(boton);
         boton.Click += (_, _) => Ejecutar(accion);
+    }
+
+    private void ActualizarBotonesConSeleccion()
+    {
+        foreach (var boton in botonesConSeleccion)
+            boton.Enabled = SeleccionActual is not null;
     }
 
     internal void Actualizar() => Ejecutar(Recargar);
@@ -73,6 +88,7 @@ internal sealed class TablaModulo<T> : UserControl where T : class
             int fila = tabla.Rows.Add(columnas.Select(c => c.Valor(registro) ?? string.Empty).ToArray());
             tabla.Rows[fila].Tag = registro;
         }
+        ActualizarBotonesConSeleccion();
     }
 
     internal void Exportar()
