@@ -34,7 +34,11 @@ internal sealed partial class FrmPrincipal
     {
         var tabla = TablaOrdenes(almacen.ObtenerOrdenes);
         if (rol is Rol.Administrador or Rol.Asesor)
+        {
             tabla.Boton("Nueva orden", () => AbrirOrden(tabla));
+            tabla.Boton("Editar orden", () => AbrirOrden(tabla, tabla.Seleccion.Id), requiereSeleccion: true);
+            tabla.Boton("Eliminar orden", () => EliminarOrden(tabla, ConfirmarEliminacionOrden), requiereSeleccion: true);
+        }
         tabla.Recargar();
         return tabla;
     }
@@ -65,16 +69,40 @@ internal sealed partial class FrmPrincipal
         return contenedor;
     }
 
-    private void AbrirOrden(TablaModulo<OrdenServicio> tabla)
+    private bool ConfirmarEliminacionOrden(int id)
+        => MessageBox.Show(this,
+            $"¿Eliminar la orden #{id}? Los repuestos despachados de esta orden volverán a existencias.",
+            "Confirmar eliminación", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
+            == DialogResult.Yes;
+
+    private void EliminarOrden(TablaModulo<OrdenServicio> tabla, Func<int, bool> confirmar)
     {
+        int id = tabla.Seleccion.Id;
+        if (!confirmar(id))
+            return;
+
+        almacen.Ordenes.EliminarOrden(id);
+        tabla.Recargar();
+    }
+
+    private void AbrirOrden(TablaModulo<OrdenServicio> tabla, int? id = null)
+    {
+        OrdenServicio? original = null;
+        List<DetalleRepuestoItem> detalleOriginal = [];
+        if (id is int idOrden)
+            (original, detalleOriginal) = almacen.Ordenes.ObtenerParaEditar(idOrden);
+
         var clientes = almacen.ObtenerClientes().ToDictionary(c => c.Id);
-        var inventario = almacen.ObtenerRepuestos().Where(r => r.Existencia > 0).ToList();
-        using var dialogo = DialogoCampos.Crear("Abrir orden de servicio", anchoCliente: 650);
+        var inventario = almacen.ObtenerRepuestos().ToDictionary(r => r.Id);
+        var despachados = detalleOriginal.ToDictionary(r => r.IdRepuesto);
+        using var dialogo = DialogoCampos.Crear(id.HasValue ? $"Editar orden #{id}" : "Abrir orden de servicio", anchoCliente: 650);
         var vehiculos = dialogo.Lista("Vehículo", almacen.ObtenerVehiculos(), nameof(Vehiculo.Placa));
         var mecanicos = dialogo.Lista("Mecánico", almacen.ObtenerMecanicos(), nameof(Mecanico.Nombre));
         var servicios = dialogo.Lista("Tipo de servicio", almacen.ObtenerServicios(), nameof(TipoServicio.Nombre));
-        var diagnostico = dialogo.Texto("Diagnóstico");
-        var repuestos = dialogo.Lista("Repuesto", inventario, nameof(Repuesto.Nombre));
+        var diagnostico = dialogo.Texto("Diagnóstico", original?.Observaciones ?? "");
+        diagnostico.MaxLength = 200;
+        var repuestos = dialogo.Lista("Repuesto",
+            inventario.Values.Where(r => r.Existencia > 0 || despachados.ContainsKey(r.Id)).ToList(), nameof(Repuesto.Nombre));
         var cantidad = new NumericUpDown { Minimum = 1, Maximum = int.MaxValue, Value = 1 };
         dialogo.Agregar("Cantidad", cantidad);
         var lista = new ListBox { Height = 128, IntegralHeight = false };
@@ -84,7 +112,12 @@ internal sealed partial class FrmPrincipal
         var quitar = new Button { Text = "Quitar", AutoSize = true };
         acciones.Controls.AddRange([agregar, quitar]);
         dialogo.Agregar("", acciones);
-        var detalle = new List<DetalleRepuestoItem>();
+        var detalle = detalleOriginal.Select(r => new DetalleRepuestoItem
+        {
+            IdRepuesto = r.IdRepuesto, Cantidad = r.Cantidad, PrecioUnitario = r.PrecioUnitario
+        }).ToList();
+        string DescribirRepuesto(DetalleRepuestoItem item) => $"{inventario[item.IdRepuesto].Nombre} × {item.Cantidad}";
+        lista.Items.AddRange(detalle.Select(DescribirRepuesto).ToArray());
         var total = new Label { AutoSize = true };
         dialogo.Agregar("Total estimado", total);
 
@@ -99,7 +132,8 @@ internal sealed partial class FrmPrincipal
 
             var orden = new OrdenServicio(vehiculo, cliente, servicio, diagnostico.Text);
             foreach (var linea in detalle)
-                orden.Repuestos.Add(new DetalleRepuesto(inventario.Single(r => r.Id == linea.IdRepuesto), linea.Cantidad));
+                orden.Repuestos.Add(new DetalleRepuesto(inventario[linea.IdRepuesto], linea.Cantidad)
+                    { PrecioUnitario = linea.PrecioUnitario });
             total.Text = $"₡{orden.Total:N2} (IVA incluido)";
         }
 
@@ -109,7 +143,9 @@ internal sealed partial class FrmPrincipal
                 return;
             int unidades = (int)cantidad.Value;
             int yaAgregadas = detalle.Find(item => item.IdRepuesto == repuesto.Id)?.Cantidad ?? 0;
-            if (unidades > repuesto.Existencia - yaAgregadas)
+            var previo = despachados.GetValueOrDefault(repuesto.Id);
+            long cantidadNueva = (long)yaAgregadas + unidades;
+            if (cantidadNueva > (long)repuesto.Existencia + (previo?.Cantidad ?? 0) || cantidadNueva > int.MaxValue)
             {
                 MessageBox.Show(dialogo, "Las existencias son insuficientes para esa cantidad.", "Repuestos");
                 return;
@@ -117,13 +153,17 @@ internal sealed partial class FrmPrincipal
             int indice = detalle.FindIndex(item => item.IdRepuesto == repuesto.Id);
             if (indice < 0)
             {
-                detalle.Add(new DetalleRepuestoItem { IdRepuesto = repuesto.Id, Cantidad = unidades, PrecioUnitario = repuesto.PrecioVenta });
-                lista.Items.Add($"{repuesto.Nombre} × {unidades}");
+                var item = new DetalleRepuestoItem
+                {
+                    IdRepuesto = repuesto.Id, Cantidad = unidades, PrecioUnitario = previo?.PrecioUnitario ?? repuesto.PrecioVenta
+                };
+                detalle.Add(item);
+                lista.Items.Add(DescribirRepuesto(item));
             }
             else
             {
-                detalle[indice].Cantidad += unidades;
-                lista.Items[indice] = $"{repuesto.Nombre} × {detalle[indice].Cantidad}";
+                detalle[indice].Cantidad = (int)cantidadNueva;
+                lista.Items[indice] = DescribirRepuesto(detalle[indice]);
             }
             ActualizarTotal();
         };
@@ -138,7 +178,16 @@ internal sealed partial class FrmPrincipal
         };
         vehiculos.SelectedValueChanged += (_, _) => ActualizarTotal();
         servicios.SelectedValueChanged += (_, _) => ActualizarTotal();
-        dialogo.Shown += (_, _) => ActualizarTotal();
+        dialogo.Load += (_, _) =>
+        {
+            if (original is not null)
+            {
+                SeleccionarPorId<Vehiculo>(vehiculos, original.IdVehiculo);
+                SeleccionarPorId<Mecanico>(mecanicos, original.IdMecanico);
+                SeleccionarPorId<TipoServicio>(servicios, original.IdTipoServicio);
+            }
+            ActualizarTotal();
+        };
 
         OrdenServicio? guardada = null;
         dialogo.Confirmar("Guardar orden", () =>
@@ -148,10 +197,18 @@ internal sealed partial class FrmPrincipal
                 || mecanicos.SelectedItem is not Mecanico mecanico
                 || servicios.SelectedItem is not TipoServicio servicio)
                 throw new ArgumentException("Seleccioná un vehículo con cliente, un mecánico y el tipo de servicio.");
-            guardada = new ServicioOrdenes(almacen).AbrirOrden(vehiculo, cliente, servicio,
-                Validador.Texto(diagnostico.Text, "Diagnóstico"), mecanico, detalle);
+            var operaciones = new ServicioOrdenes(almacen);
+            string observaciones = Validador.Texto(diagnostico.Text, "Diagnóstico");
+            if (original is null)
+                guardada = operaciones.AbrirOrden(vehiculo, cliente, servicio, observaciones, mecanico, detalle);
+            else
+                operaciones.EditarOrden(original, detalleOriginal, vehiculo, cliente, servicio, observaciones, mecanico, detalle);
         });
-        if (dialogo.ShowDialog(this) != DialogResult.OK || guardada is null)
+        if (dialogo.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        tabla.Recargar();
+        if (guardada is null)
             return;
 
         using var factura = DialogoCampos.Crear($"Orden #{guardada.Id} | Resumen de facturación", anchoCliente: 650);
@@ -162,6 +219,16 @@ internal sealed partial class FrmPrincipal
         });
         factura.Confirmar("Cerrar", () => { });
         factura.ShowDialog(this);
-        tabla.Recargar();
+    }
+
+    private static void SeleccionarPorId<T>(ComboBox lista, int id) where T : ServiAuto.Interfaces.IEntidad
+    {
+        lista.SelectedIndex = -1;
+        for (int i = 0; i < lista.Items.Count; i++)
+            if (lista.Items[i] is T item && item.Id == id)
+            {
+                lista.SelectedIndex = i;
+                return;
+            }
     }
 }

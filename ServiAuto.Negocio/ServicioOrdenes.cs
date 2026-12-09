@@ -27,7 +27,9 @@ namespace ServiAuto.Negocio
             if (orden.Mecanicos.Any(m => m.Id == mecanico.Id))
                 throw new InvalidOperationException("Ese mecánico ya está asignado a la orden.");
 
-            if (OrdenesAbiertasDe(mecanico) >= MaxOrdenesAbiertas)
+            int abiertas = _almacen.ObtenerOrdenes().Count(o =>
+                o.EstaAbierta && o.IdMecanico == mecanico.Id && o.Id != orden.Id);
+            if (abiertas >= MaxOrdenesAbiertas)
                 throw new InvalidOperationException(
                     $"{mecanico.Nombre} no está disponible: ya tiene {MaxOrdenesAbiertas} órdenes abiertas.");
 
@@ -39,31 +41,49 @@ namespace ServiAuto.Negocio
         public OrdenServicio AbrirOrden(Vehiculo vehiculo, Cliente cliente, TipoServicio tipo,
                                         string diagnostico, Mecanico mecanico, List<DetalleRepuestoItem>? repuestos = null)
         {
+            var (orden, detalle) = PrepararOrden(null, [], vehiculo, cliente, tipo, diagnostico, mecanico, repuestos ?? []);
+            orden.Id = _almacen.Ordenes.GuardarOrdenConRepuestos(orden, detalle);
+            return orden;
+        }
+
+        public void EditarOrden(OrdenServicio original, List<DetalleRepuestoItem> detalleOriginal,
+            Vehiculo vehiculo, Cliente cliente, TipoServicio tipo, string diagnostico, Mecanico mecanico,
+            List<DetalleRepuestoItem> repuestos)
+        {
+            var (orden, detalle) = PrepararOrden(original, detalleOriginal, vehiculo, cliente, tipo, diagnostico, mecanico, repuestos);
+            _almacen.Ordenes.EditarOrden(original, detalleOriginal, orden, detalle);
+        }
+
+        private (OrdenServicio Orden, List<DetalleRepuestoItem> Detalle) PrepararOrden(
+            OrdenServicio? original, List<DetalleRepuestoItem> detalleOriginal, Vehiculo vehiculo, Cliente cliente,
+            TipoServicio tipo, string diagnostico, Mecanico mecanico, List<DetalleRepuestoItem> repuestos)
+        {
             var orden = new OrdenServicio(vehiculo, cliente, tipo, diagnostico)
             {
+                Id = original?.Id ?? 0,
+                Estado = original?.Estado ?? EstadoOrden.Recibida,
                 Observaciones = diagnostico
             };
+            if (!orden.EstaAbierta)
+                throw new InvalidOperationException("Solo se pueden editar órdenes abiertas.");
             AsignarMecanico(orden, mecanico);
 
-            if (repuestos == null)
+            var detalle = new List<DetalleRepuestoItem>();
+            if (repuestos.Count == 0)
+                return (orden, detalle);
+            var inventario = _almacen.ObtenerRepuestos().ToDictionary(r => r.Id);
+            var precios = detalleOriginal.ToDictionary(r => r.IdRepuesto, r => r.PrecioUnitario);
+            foreach (var item in repuestos)
             {
-                repuestos = new List<DetalleRepuestoItem>();
+                if (item.Cantidad <= 0)
+                    throw new ArgumentException("La cantidad de repuestos debe ser mayor que cero.");
+                if (!inventario.TryGetValue(item.IdRepuesto, out var repuesto))
+                    throw new InvalidOperationException($"Ya no existe el repuesto #{item.IdRepuesto}.");
+                decimal precio = precios.GetValueOrDefault(item.IdRepuesto, repuesto.PrecioVenta);
+                detalle.Add(new DetalleRepuestoItem { IdRepuesto = repuesto.Id, Cantidad = item.Cantidad, PrecioUnitario = precio });
+                orden.Repuestos.Add(new DetalleRepuesto(repuesto, item.Cantidad) { PrecioUnitario = precio });
             }
-
-            if (repuestos.Count > 0)
-            {
-                var inventario = _almacen.ObtenerRepuestos().ToDictionary(repuesto => repuesto.Id);
-                foreach (var item in repuestos)
-                {
-                    if (!inventario.TryGetValue(item.IdRepuesto, out var repuesto))
-                        throw new InvalidOperationException("El repuesto ya no está disponible.");
-                    orden.AgregarRepuesto(repuesto, item.Cantidad);
-                    item.PrecioUnitario = repuesto.PrecioVenta;
-                }
-            }
-
-            orden.Id = _almacen.Ordenes.GuardarOrdenConRepuestos(orden, repuestos);
-            return orden;
+            return (orden, detalle);
         }
     }
 }
