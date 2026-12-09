@@ -37,14 +37,29 @@ namespace ServiAuto.Negocio
         }
 
         public OrdenServicio AbrirOrden(Vehiculo vehiculo, Cliente cliente, TipoServicio tipo,
-                                        string diagnostico, Mecanico mecanico, List<DetalleRepuestoItem> repuestos = null)
+                                        string diagnostico, Mecanico mecanico, List<DetalleRepuestoItem>? repuestos = null)
         {
-            var orden = new OrdenServicio(vehiculo, cliente, tipo, diagnostico);
+            var orden = new OrdenServicio(vehiculo, cliente, tipo, diagnostico)
+            {
+                Observaciones = diagnostico
+            };
             AsignarMecanico(orden, mecanico);
 
             if (repuestos == null)
             {
                 repuestos = new List<DetalleRepuestoItem>();
+            }
+
+            if (repuestos.Count > 0)
+            {
+                var inventario = _almacen.ObtenerRepuestos().ToDictionary(repuesto => repuesto.Id);
+                foreach (var item in repuestos)
+                {
+                    if (!inventario.TryGetValue(item.IdRepuesto, out var repuesto))
+                        throw new InvalidOperationException("El repuesto ya no está disponible.");
+                    orden.AgregarRepuesto(repuesto, item.Cantidad);
+                    item.PrecioUnitario = repuesto.PrecioVenta;
+                }
             }
 
             orden.Id = _almacen.Ordenes.GuardarOrdenConRepuestos(orden, repuestos);
