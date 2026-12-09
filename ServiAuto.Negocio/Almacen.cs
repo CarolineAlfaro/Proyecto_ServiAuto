@@ -45,7 +45,7 @@ namespace ServiAuto.Negocio
             => Servicios.Listar("SELECT IdTipoServicio AS Id, Nombre, PrecioManoObra AS TarifaManoObra FROM TiposServicio");
 
         public List<OrdenServicio> ObtenerOrdenes()
-            => Ordenes.Listar("SELECT IdOrden AS Id, IdVehiculo, IdMecanico, IdTipoServicio, Fecha, Observaciones FROM OrdenesServicio");
+            => Ordenes.ListarOrdenes();
 
         public List<Usuario> ObtenerUsuarios()
         {
@@ -54,7 +54,7 @@ namespace ServiAuto.Negocio
         }
 
         // create, update y delete
-        public int InsertarCliente(Cliente c, string tipoCliente, string direccion = null, string contacto = null)
+        public int InsertarCliente(Cliente c, string tipoCliente, string? direccion = null, string? contacto = null)
         {
             return Clientes.Ejecutar("sp_InsertarCliente", new
             {
@@ -68,7 +68,7 @@ namespace ServiAuto.Negocio
             }, CommandType.StoredProcedure);
         }
 
-        public int ActualizarCliente(Cliente c, string direccion = null, string contacto = null)
+        public int ActualizarCliente(Cliente c, string? direccion = null, string? contacto = null)
         {
             return Clientes.Ejecutar("sp_ActualizarCliente", new
             {
@@ -134,6 +134,20 @@ namespace ServiAuto.Negocio
                 Stock = r.Existencia
             }, CommandType.StoredProcedure);
         }
+
+        /// <summary>Elimina el vehículo identificado, si las relaciones de SQL Server lo permiten.</summary>
+        public int EliminarVehiculo(int idVehiculo)
+            => Vehiculos.Ejecutar("dbo.sp_ServiAuto_EliminarVehiculo", new { IdVehiculo = idVehiculo }, CommandType.StoredProcedure);
+
+        /// <summary>Actualiza los datos comerciales del repuesto y devuelve las filas afectadas.</summary>
+        public int ActualizarFichaRepuesto(Repuesto repuesto)
+            => Repuestos.Ejecutar("dbo.sp_ServiAuto_ActualizarFichaRepuesto", new
+            {
+                IdRepuesto = repuesto.Id,
+                repuesto.Codigo,
+                repuesto.Nombre,
+                Precio = repuesto.PrecioVenta
+            }, CommandType.StoredProcedure);
 
         public int EliminarRepuesto(int idRepuesto)
         {

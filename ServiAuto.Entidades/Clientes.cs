@@ -11,7 +11,9 @@ namespace ServiAuto.Entidades
         /// <summary>Descuento (%) que se aplica a la factura. Virtual: los hijos pueden cambiarlo.</summary>
         public virtual decimal PorcentajeDescuento => 0m;
 
-        public virtual string TipoCliente => "Cliente";
+        public virtual string TipoCliente { get; set; } = "Cliente";
+        public string Direccion { get; set; } = string.Empty;
+        public string ContactoEmpresa { get; set; } = string.Empty;
 
         public override string ObtenerDescripcion()
             => $"[{Id}] {TipoCliente}: {Nombre} ({Identificacion}) - {Correo} - Tel {Telefono}";
@@ -24,7 +26,7 @@ namespace ServiAuto.Entidades
         public ClienteParticular(string identificacion, string nombre, string correo, string telefono)
             : base(identificacion, nombre, correo, telefono) { }
 
-        public override string TipoCliente => "Particular";
+        public override string TipoCliente { get; set; } = "Particular";
     }
 
     /// <summary>NIVEL 3: empresa con contrato de mantenimiento (flotilla). Tiene descuento.</summary>
@@ -51,6 +53,6 @@ namespace ServiAuto.Entidades
         }
 
         public override decimal PorcentajeDescuento => DescuentoContrato;
-        public override string TipoCliente => "Empresa";
+        public override string TipoCliente { get; set; } = "Empresa";
     }
 }
